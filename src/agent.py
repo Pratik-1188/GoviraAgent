@@ -120,20 +120,30 @@ class IncomeExpenseListTask(AgentTask):
         elif action == "update":
             if index is None or index < 1 or index > len(self._partial_results):
                 return f"Error: Invalid index '{index}'. The list contains {len(self._partial_results)} item(s)."
-            if not transaction or amount is None or not payment_mode or not title:
-                return "Error: transaction, amount, payment_mode, and title are required to update an item."
 
             idx = index - 1
-            old_title = self._partial_results[idx].title
+            current = self._partial_results[idx]
+
+            # Merge updated fields with existing ones
+            new_transaction = transaction if transaction is not None else current.transaction
+            new_amount = amount if amount is not None else current.amount
+            new_payment_mode = payment_mode if payment_mode is not None else current.payment_mode
+            new_title = title if title is not None else current.title
+            new_date = date if date is not None else current.date
+            new_quantity = quantity if quantity is not None else current.quantity
+
+            if not new_transaction or new_amount is None or not new_payment_mode or not new_title:
+                return "Error: Resulting item would have missing required fields (transaction, amount, payment_mode, title)."
+
             self._partial_results[idx] = IncomeExpenseListResults(
-                transaction=transaction,
-                amount=amount,
-                payment_mode=payment_mode,
-                title=title,
-                date=date,
-                quantity=quantity,
+                transaction=new_transaction,
+                amount=new_amount,
+                payment_mode=new_payment_mode,
+                title=new_title,
+                date=new_date,
+                quantity=new_quantity,
             )
-            return f"Successfully updated item {index} from {old_title} to {title}."
+            return f"Successfully updated item {index} from {current.title} to {new_title}."
 
         elif action == "remove":
             if index is None or index < 1 or index > len(self._partial_results):
@@ -221,7 +231,7 @@ Voice Output Rules:
                 EndCallTool(
                     extra_description="""""",
                     end_instructions="""Thank the user for their time and say goodbye.""",
-                    delete_room=False,
+                    delete_room=True,
                 )
             ],
         )
@@ -306,7 +316,7 @@ Voice Output Rules:
             if not end_call_tool:
                 end_call_tool = EndCallTool(
                     end_instructions=end_instructions,
-                    delete_room=False,
+                    delete_room=True,
                 )
 
             tools_with_end_call = [*self.tools, end_call_tool]

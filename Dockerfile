@@ -15,6 +15,9 @@ ENV PYTHONUNBUFFERED=1
 # expense of a slightly longer build.
 ENV UV_COMPILE_BYTECODE=1
 
+# Redirect HuggingFace cache to /app/.cache so model files are preserved in the final image
+ENV HF_HOME=/app/.cache
+
 # --- Build stage ---
 # Install dependencies, build native extensions, and prepare the application
 FROM base AS build
