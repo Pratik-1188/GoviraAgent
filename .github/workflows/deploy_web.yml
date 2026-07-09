@@ -1,0 +1,49 @@
+﻿name: Deploy Flutter Web to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'oracle'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      - name: Get Flutter dependencies
+        run: |
+          cd voice_assistant_client
+          flutter pub get
+
+      - name: Create placeholder .env
+        run: |
+          cd voice_assistant_client
+          echo "DUMMY_VAR=placeholder" > .env
+
+      - name: Build Flutter Web
+        run: |
+          cd voice_assistant_client
+          flutter build web --release --base-href "/GoviraAgent/"
+
+      - name: Deploy to GitHub Pages
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          folder: voice_assistant_client/build/web
+          branch: gh-pages
