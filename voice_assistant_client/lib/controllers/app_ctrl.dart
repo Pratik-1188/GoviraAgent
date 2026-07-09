@@ -34,8 +34,9 @@ class AppCtrl extends ChangeNotifier {
 
   static sdk.Session _createSession({required sdk.Room room}) {
     // Development-only hardcoded credentials (optional).
-    const hardcodedServerUrl = null; // e.g. 'wss://your-host'
-    const hardcodedToken = null; // e.g. 'eyJ...'
+    const hardcodedServerUrl = 'wss://govira-income-expense-tracker-phij8qkg.livekit.cloud'; // e.g. 'wss://your-host'
+    const hardcodedToken =
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJBUElxRVBhdDN6SnBCaTYiLCJzdWIiOiJ1c2VyLTEiLCJleHAiOjE3ODM2MTE4NjgsIm5iZiI6MTc4MzYxMTU2OCwiaWF0IjoxNzgzNjExNTY4LCJpZGVudGl0eSI6InVzZXItMSIsIm5hbWUiOiJ1c2VyLTEiLCJ2aWRlbyI6eyJyb29tSm9pbiI6dHJ1ZSwicm9vbSI6ImRldi1yb29tIn0sInJvb21Db25maWciOnsiYWdlbnRzIjpbeyJhZ2VudE5hbWUiOiJhc3Npc3RhbnQtMWM5MCJ9XX19.er5eix2T6SNifA1oeU4_JoUMevbSh23z_ypQYfk8hzM'; // e.g. 'eyJ...'
 
     if (hardcodedServerUrl != null && hardcodedToken != null) {
       return sdk.Session.fromFixedTokenSource(
