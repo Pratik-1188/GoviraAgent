@@ -60,7 +60,7 @@ async def log_farm_transactions_to_sheet(serialized_items: list) -> str:
 
     try:
         session = utils.http_context.http_session()
-        timeout = aiohttp.ClientTimeout(total=10)
+        timeout = aiohttp.ClientTimeout(total=30)
 
         # Disable redirects to manually follow the Google Apps Script 302 redirect with a GET request
         async with session.post(

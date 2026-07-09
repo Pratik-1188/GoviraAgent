@@ -64,7 +64,8 @@ class IncomeExpenseListTask(AgentTask):
         await self.session.generate_reply(
             instructions=(
                 "You are collecting multiple data points for this task. "
-                "As the user provides each data point, call edit_income_expense_list_list. "
+                "As the user provides each data point, call edit_income_expense_list with action='add'. "
+                "If the user corrects, updates, or removes an item, call edit_income_expense_list with action='update' or action='remove' specifying the correct 1-based index. "
                 "When the user indicates they are finished (e.g., 'that is all'), do NOT call log_farm_transactions yet. "
                 "Instead, summarize the collected items and ask 'Shall I save it?'. "
                 "Only call log_farm_transactions when the user explicitly confirms by saying 'yes' or 'save' in response to your question."
@@ -73,28 +74,39 @@ class IncomeExpenseListTask(AgentTask):
             tool_choice="auto",
         )
 
-    @function_tool(name="edit_income_expense_list_list")
-    async def edit_income_expense_list_list(
+    @function_tool(name="edit_income_expense_list")
+    async def edit_income_expense_list(
         self,
         context: RunContext,
-        transaction: str,
-        amount: float,
-        payment_mode: str,
-        title: str,
+        action: str,
+        index: int | None = None,
+        transaction: str | None = None,
+        amount: float | None = None,
+        payment_mode: str | None = None,
+        title: str | None = None,
         date: str | None = None,
         quantity: str | None = None,
-    ):
-        """Update the partial list: add a new data point to the running list.
+    ) -> str:
+        """Add, update, or remove a transaction in the in-memory list.
+        Always tell the user what was modified after calling this tool.
 
         Args:
-            transaction (str)
-            amount (float)
-            payment_mode (str)
-            title (str)
-            date (str | None) (optional)
-            quantity (str | None) (optional)"""
-        self._partial_results.append(
-            IncomeExpenseListResults(
+            action (str): The action to perform. Must be 'add', 'update', or 'remove'.
+            index (int | None): The 1-based index of the item to update or remove (required for 'update' and 'remove').
+            transaction (str | None): 'Income' or 'Expense' (required for 'add' and 'update').
+            amount (float | None): The total transaction value (required for 'add' and 'update').
+            payment_mode (str | None): 'Cash' or 'Bank' (all digital/online/UPI map to 'Bank') (required for 'add' and 'update').
+            title (str | None): Description of the transaction (required for 'add' and 'update').
+            date (str | None): Date of transaction in YYYY-MM-DD format (optional).
+            quantity (str | None): Quantity details for milk/ghee (optional).
+        """
+        action = action.lower().strip()
+
+        if action == "add":
+            if not transaction or amount is None or not payment_mode or not title:
+                return "Error: transaction, amount, payment_mode, and title are required to add an item."
+
+            item = IncomeExpenseListResults(
                 transaction=transaction,
                 amount=amount,
                 payment_mode=payment_mode,
@@ -102,12 +114,37 @@ class IncomeExpenseListTask(AgentTask):
                 date=date,
                 quantity=quantity,
             )
-        )
-        return (
-            f"Data point added (list now has {len(self._partial_results)} item(s)). "
-            "Ask if the user wants to add more items or if the list is complete. "
-            "When the user confirms they are finished, summarize all collected items and ask if they should be saved."
-        )
+            self._partial_results.append(item)
+            return f"Successfully added {title} to the list. The list now has {len(self._partial_results)} item(s)."
+
+        elif action == "update":
+            if index is None or index < 1 or index > len(self._partial_results):
+                return f"Error: Invalid index '{index}'. The list contains {len(self._partial_results)} item(s)."
+            if not transaction or amount is None or not payment_mode or not title:
+                return "Error: transaction, amount, payment_mode, and title are required to update an item."
+
+            idx = index - 1
+            old_title = self._partial_results[idx].title
+            self._partial_results[idx] = IncomeExpenseListResults(
+                transaction=transaction,
+                amount=amount,
+                payment_mode=payment_mode,
+                title=title,
+                date=date,
+                quantity=quantity,
+            )
+            return f"Successfully updated item {index} from {old_title} to {title}."
+
+        elif action == "remove":
+            if index is None or index < 1 or index > len(self._partial_results):
+                return f"Error: Invalid index '{index}'. The list contains {len(self._partial_results)} item(s)."
+
+            idx = index - 1
+            removed = self._partial_results.pop(idx)
+            return f"Successfully removed {removed.title} at index {index}. The list now has {len(self._partial_results)} item(s)."
+
+        else:
+            return f"Error: Unknown action '{action}'. Supported actions are 'add', 'update', and 'remove'."
 
     @function_tool(name="log_farm_transactions")
     async def log_farm_transactions(self, context: RunContext) -> str:
@@ -140,9 +177,11 @@ class IncomeExpenseListTask(AgentTask):
             else:
                 return f"Failed to save transactions. Webhook error: {resp_json.get('message', 'Unknown error')}"
         except json.JSONDecodeError:
-            return (
-                f"Saved transactions, but received invalid response format: {resp_text}"
-            )
+            # If the response is not valid JSON, check if it contains the word success
+            if "success" in resp_text.lower():
+                self.complete(list(self._partial_results))
+                return f"Successfully saved {len(self._partial_results)} transaction(s) to the Google Sheet."
+            return "The sheet returned an unexpected response format, but the transactions might have been saved. Please check your sheet."
 
 
 class DefaultAgent(Agent):
@@ -188,15 +227,17 @@ Note: Expense entries do NOT contain a Quantity column.
 
 Conversational Workflow (Review & Bulk Commit)
 
-Dynamic Collection: When the owner tells you about a transaction (or multiple transactions), parse the details and call the edit_income_expense_list_list tool immediately to add it to the list. Do NOT call the log_farm_transactions tool yet.
+Dynamic Collection: When the owner tells you about a transaction (or multiple transactions), parse the details and call the edit_income_expense_list tool with action="add" to append it to the running list. Keep a numbered list in your memory. Do NOT call the log_farm_transactions tool yet.
 
 Example: "Got it, I have noted down a milk sale of fifteen thousand rupees in cash. Is there anything else you want to log?"
+
+Handling Corrections: If the owner corrects or removes a transaction (e.g., "change the second one to bank" or "remove the feed cost"), call the edit_income_expense_list tool with action="update" or action="remove" specifying the correct 1-based index of that item in the list.
 
 Handle Missing Details: If a crucial detail is missing (such as the payment mode or amount), ask for it in a brief, direct question. Ask only one question at a time.
 
 Example: \"Was the twenty thousand rupees spent on cow feed paid via bank transfer or cash?\"
 
-The Review Phase: When the owner implies he is finished (e.g., \"that is all,\" \"no other entries,\" \"save it\"), speak a clear, non-templated summary of all the collected entries in plain sentences.
+The Review Phase: When the owner implies he is finished (e.g., \"that is all,\" \"no other entries,\" \"save it\"), speak a clear, non-templated summary of all the collected entries in plain sentences, mentioning their numbered order (first, second, third, etc.) so the user can verify them and refer to them.
 
 The Commit Check: Directly ask for permission to save: \"Shall I save it?\"
 

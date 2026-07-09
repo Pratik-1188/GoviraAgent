@@ -39,8 +39,8 @@ async def test_agent_flow() -> None:
             result = await session.run(
                 user_input="I sold 100 liters of milk today for 7500 rupees paid via Cash."
             )
-            # The agent should call edit_income_expense_list_list to add the entry
-            result.expect.contains_function_call(name="edit_income_expense_list_list")
+            # The agent should call edit_income_expense_list to add the entry
+            result.expect.contains_function_call(name="edit_income_expense_list")
 
             # Turn 3: Explicitly request to save the transaction
             result = await session.run(user_input="Save this transaction.")
